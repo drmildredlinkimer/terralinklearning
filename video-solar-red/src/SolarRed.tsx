@@ -12,7 +12,7 @@ import {
 } from 'remotion';
 
 // ---------- Paleta ----------
-const C = {
+export const C = {
 	bgDay: '#0E2236',
 	bgNight: '#050B14',
 	sun: '#FFC83D',
@@ -27,7 +27,7 @@ const C = {
 	house: '#E8EEF4',
 };
 
-const FONT = 'Inter, "Inter Display", system-ui, sans-serif';
+export const FONT = 'Inter, "Inter Display", system-ui, sans-serif';
 
 // ---------- Línea de tiempo (frames @30 fps) ----------
 const T = {
@@ -52,7 +52,7 @@ const T = {
 
 const inRange = (f: number, a: number, b: number) => f >= a && f < b;
 
-const fadeWindow = (f: number, a: number, b: number, d = 10) =>
+export const fadeWindow = (f: number, a: number, b: number, d = 10) =>
 	interpolate(f, [a, a + d, b - d, b], [0, 1, 1, 0], {
 		extrapolateLeft: 'clamp',
 		extrapolateRight: 'clamp',
@@ -348,7 +348,7 @@ const WaveBox: React.FC<{show: number; morph: number}> = ({show, morph}) => {
 };
 
 // ---------- Textos ----------
-const Caption: React.FC<{
+export const Caption: React.FC<{
 	from: number;
 	to: number;
 	kicker?: string;
@@ -357,7 +357,7 @@ const Caption: React.FC<{
 	sub?: string;
 	big?: boolean;
 	y?: number;
-}> = ({from, to, kicker, kickerColor = C.sun, title, sub, big, y = 260}) => {
+}> = ({from, to, kicker, kickerColor = C.sun, title, sub, big, y = 370}) => {
 	const f = useCurrentFrame();
 	const {fps} = useVideoConfig();
 	if (f < from || f >= to) return null;
@@ -370,7 +370,7 @@ const Caption: React.FC<{
 				position: 'absolute',
 				top: y,
 				left: 70,
-				right: 70,
+				right: 150,
 				opacity: op,
 				transform: `translateY(${ty}px)`,
 				fontFamily: FONT,
@@ -378,13 +378,13 @@ const Caption: React.FC<{
 			}}
 		>
 			{kicker && (
-				<div style={{fontSize: 34, fontWeight: 800, letterSpacing: 4, color: kickerColor, marginBottom: 18}}>
+				<div style={{fontSize: 30, fontWeight: 800, letterSpacing: 4, color: kickerColor, marginBottom: 12}}>
 					{kicker}
 				</div>
 			)}
-			<div style={{fontSize: big ? 92 : 64, fontWeight: 800, lineHeight: 1.12, letterSpacing: -1}}>{title}</div>
+			<div style={{fontSize: big ? 92 : 58, fontWeight: 800, lineHeight: 1.1, letterSpacing: -1}}>{title}</div>
 			{sub && (
-				<div style={{fontSize: 36, fontWeight: 500, color: C.muted, marginTop: 22, lineHeight: 1.3}}>{sub}</div>
+				<div style={{fontSize: 32, fontWeight: 500, color: C.muted, marginTop: 16, lineHeight: 1.28}}>{sub}</div>
 			)}
 		</div>
 	);
@@ -449,6 +449,8 @@ export const SolarRed: React.FC = () => {
 		<AbsoluteFill style={{backgroundColor: bg}}>
 			<Audio src={staticFile('voz.mp3')} />
 			<svg width={1080} height={1920} viewBox="0 0 1080 1920" style={{position: 'absolute'}}>
+				{/* diagrama escalado para respetar zonas seguras de TikTok (derecha 140 px, abajo ~480 px) */}
+				<g transform="translate(9,40) scale(0.88)">
 				{/* estrellas de noche */}
 				{night > 0 &&
 					Array.from({length: 30}).map((_, i) => (
@@ -562,6 +564,7 @@ export const SolarRed: React.FC = () => {
 						{f < T.invOff ? `${((T.invOff - f) / fps).toFixed(1)} s` : 'Desconectado'}
 					</text>
 				)}
+				</g>
 			</svg>
 
 			{/* destello al caer la red */}
@@ -594,7 +597,7 @@ export const SolarRed: React.FC = () => {
 				kickerColor={C.ac}
 				title="La transforma en corriente alterna."
 				sub="Y la sincroniza con la red eléctrica."
-				y={240}
+				y={360}
 			/>
 			<Caption
 				from={T.house}
@@ -643,7 +646,7 @@ export const SolarRed: React.FC = () => {
 				<div
 					style={{
 						position: 'absolute',
-						top: 500,
+						top: 590,
 						left: 70,
 						padding: '22px 36px',
 						borderRadius: 999,
@@ -665,7 +668,7 @@ export const SolarRed: React.FC = () => {
 			<div
 				style={{
 					position: 'absolute',
-					top: 120,
+					top: 300,
 					left: 70,
 					fontFamily: FONT,
 					fontSize: 28,
