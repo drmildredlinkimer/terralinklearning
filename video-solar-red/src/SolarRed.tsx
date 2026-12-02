@@ -7,6 +7,8 @@ import {
 	useCurrentFrame,
 	useVideoConfig,
 	Easing,
+	Audio,
+	staticFile,
 } from 'remotion';
 
 // ---------- Paleta ----------
@@ -29,18 +31,23 @@ const FONT = 'Inter, "Inter Display", system-ui, sans-serif';
 
 // ---------- Línea de tiempo (frames @30 fps) ----------
 const T = {
-	hookB: 60, // se va la luz
-	q: 120, // pregunta
-	panel: 210,
-	inverter: 420,
-	house: 630,
-	exportStart: 840,
-	night: 960,
-	blackoutScene: 1050,
-	gridFail: 1110,
-	invOff: 1150,
-	end: 1260,
-	battery: 1290,
+	// sincronizado con public/voz.mp3 (segundos x 30)
+	hookB: 73, // "Hay sol…"
+	hookFail: 114, // "…y se va la luz"
+	q: 156, // "¿Tu casa sigue con electricidad?"
+	no: 217, // "No."
+	panel: 324,
+	inverter: 455,
+	house: 613,
+	exportStart: 712,
+	night: 786,
+	blackoutScene: 902,
+	gridFail: 965, // "si la red se cae"
+	invOff: 1005,
+	end: 1203, // "¿Quieres luz en un apagón?"
+	battery: 1255, // "Necesitas baterías"
+	cta: 1312, // "Sígueme para la parte dos"
+	total: 1400,
 };
 
 const inRange = (f: number, a: number, b: number) => f >= a && f < b;
@@ -398,12 +405,12 @@ export const SolarRed: React.FC = () => {
 	const sunOp = 1 - night;
 
 	// Estado de la red
-	const gridDown = inRange(f, T.hookB, T.panel) || f >= T.gridFail;
-	const failStart = f >= T.gridFail ? T.gridFail : T.hookB;
+	const gridDown = inRange(f, T.hookFail, T.panel) || f >= T.gridFail;
+	const failStart = f >= T.gridFail ? T.gridFail : T.hookFail;
 	const failT = spring({frame: f - failStart, fps, config: {damping: 12}});
 
 	// Inversor
-	const invOn = !(inRange(f, T.hookB + 15, T.panel) || inRange(f, T.invOff, T.battery + 10));
+	const invOn = !(inRange(f, T.hookFail + 15, T.panel) || inRange(f, T.invOff, T.battery + 10));
 
 	// Casa iluminada
 	let lit = 1;
@@ -412,7 +419,7 @@ export const SolarRed: React.FC = () => {
 
 	// Flujos
 	const producing = sunOp > 0.5 && invOn;
-	const showFlowHook = f < T.hookB + 15;
+	const showFlowHook = f < T.hookFail + 15;
 	const flowDC = producing && (showFlowHook || f >= T.panel) ? 1 : 0;
 	const flowAC = producing && (showFlowHook || f >= T.inverter) ? 1 : f >= T.battery + 10 ? 1 : 0;
 	const exporting = inRange(f, T.exportStart, T.night) || inRange(f, T.blackoutScene, T.gridFail);
@@ -432,7 +439,7 @@ export const SolarRed: React.FC = () => {
 
 	// Parpadeo al caer la red
 	const flicker =
-		inRange(f, T.hookB, T.hookB + 12) || inRange(f, T.gridFail, T.gridFail + 12)
+		inRange(f, T.hookFail, T.hookFail + 12) || inRange(f, T.gridFail, T.gridFail + 12)
 			? (Math.floor(f / 2) % 2 === 0 ? 0.35 : 0)
 			: 0;
 
@@ -440,6 +447,7 @@ export const SolarRed: React.FC = () => {
 
 	return (
 		<AbsoluteFill style={{backgroundColor: bg}}>
+			<Audio src={staticFile('voz.mp3')} />
 			<svg width={1080} height={1920} viewBox="0 0 1080 1920" style={{position: 'absolute'}}>
 				{/* estrellas de noche */}
 				{night > 0 &&
@@ -455,7 +463,7 @@ export const SolarRed: React.FC = () => {
 					))}
 
 				<Sun y={sunY} opacity={sunOp} />
-				<Photons opacity={sunOp * (f < T.hookB || f >= T.panel ? 1 : 0.6)} />
+				<Photons opacity={sunOp * (f < T.hookFail || f >= T.panel ? 1 : 0.6)} />
 
 				{/* cables */}
 				{[PATH_PANEL_INV, PATH_INV_HOUSE, PATH_HOUSE_GRID].map((p, i) => (
@@ -561,10 +569,11 @@ export const SolarRed: React.FC = () => {
 
 			{/* textos */}
 			<Caption from={0} to={T.hookB} title="Tienes paneles solares en el techo." />
-			<Caption from={T.hookB} to={T.q} title="Hay sol. Pero se va la luz." kicker="APAGÓN" kickerColor={C.alert} />
-			<Caption from={T.q} to={T.q + 35} title="¿Tu casa sigue con electricidad?" />
+			<Caption from={T.hookB} to={T.hookFail} title="Hay sol…" />
+			<Caption from={T.hookFail} to={T.q} title="…y se va la luz." kicker="APAGÓN" kickerColor={C.alert} />
+			<Caption from={T.q} to={T.no} title="¿Tu casa sigue con electricidad?" />
 			<Caption
-				from={T.q + 35}
+				from={T.no}
 				to={T.panel}
 				title="No."
 				big
@@ -626,11 +635,11 @@ export const SolarRed: React.FC = () => {
 			/>
 			<Caption
 				from={T.end}
-				to={1350}
+				to={T.total}
 				title="¿Quieres luz en un apagón?"
 				sub="Necesitas baterías y un inversor híbrido."
 			/>
-			{f >= T.end + 20 && (
+			{f >= T.cta && (
 				<div
 					style={{
 						position: 'absolute',
@@ -643,8 +652,8 @@ export const SolarRed: React.FC = () => {
 						fontFamily: FONT,
 						fontSize: 44,
 						fontWeight: 800,
-						opacity: interpolate(f, [T.end + 20, T.end + 32], [0, 1], {extrapolateRight: 'clamp'}),
-						transform: `scale(${spring({frame: f - T.end - 20, fps, config: {damping: 10}})})`,
+						opacity: interpolate(f, [T.cta, T.cta + 10], [0, 1], {extrapolateRight: 'clamp'}),
+						transform: `scale(${spring({frame: f - T.cta, fps, config: {damping: 10}})})`,
 						transformOrigin: 'left center',
 					}}
 				>
