@@ -1,22 +1,30 @@
 # Episodio 2 — ¿Cuántas baterías necesitas para un apagón?
 
-## Guion de voz (para ElevenLabs, misma voz del episodio 1)
+## Guion de voz (versión final de Mildred)
 
-En la parte uno te dije que, para tener luz en un apagón, necesitas baterías. ¿Pero cuántas? Hagamos la cuenta.
+Se va la luz. Ocho horas.
+Y tú solo quieres tres cosas: que no se dañe la comida, tener luz y no quedarte sin internet.
 
-Imagina un apagón de ocho horas. Quieres mantener encendidos la refrigeradora, cuatro bombillos LED y el router.
+¿Cuánta batería necesitas para eso?
 
-Multiplicas la potencia de cada equipo por las horas de uso, y sumas. En este ejemplo, unos setecientos sesenta vatios hora.
+Depende de algo que casi nadie revisa antes de comprar.
 
-Le agregas un diez por ciento por las pérdidas del inversor.
+Primero sumas lo que gastan la refri, cuatro bombillos LED y el router en esas ocho horas. En este ejemplo, unos ochocientos vatios hora. Te dejo la cuenta en pantalla.
 
-Y aquí está el truco: la batería no se vacía por completo. La de plomo-ácido se usa solo hasta la mitad. La de litio, hasta un ochenta por ciento.
+Ahora viene lo que nadie te dice: una batería no se puede vaciar hasta el fondo.
 
-Resultado: con litio, te alcanza una batería de doce voltios y cien amperios hora. Con plomo-ácido, necesitas dos.
+La de plomo, la de toda la vida, solo la usas hasta la mitad. Si la exiges más, se desgasta mucho más rápido.
+La de litio aguanta mucho más.
 
-Ojo: esto es un ejemplo. Revisa la etiqueta de consumo de tus equipos. Sígueme para la parte tres.
+Entonces, dos baterías con la misma capacidad en la etiqueta. Con la de litio te alcanza una. Con la de plomo necesitas dos.
 
-(≈ 125 palabras, ≈ 50 s)
+Ojo: el inversor también tiene que aguantar el arranque de la refri. Revisa eso antes de comprar.
+
+Y si todavía no tienes paneles, hay tres formas de armar el sistema. No todas te dan luz cuando se va la electricidad. Eso es la parte tres.
+
+(≈ 180 palabras, ≈ 70–75 s. "Unos ochocientos" = 757 Wh + 10 % de pérdidas del inversor = 833 Wh, mostrado en pantalla. "Misma capacidad en la etiqueta" = 100 Ah en ambas.)
+
+- Pico de arranque del compresor: se muestra de forma cualitativa (sin cifra), porque varía según el modelo; debe revisarse en la ficha del equipo y del inversor.
 
 ## Cálculo (se muestra en pantalla)
 

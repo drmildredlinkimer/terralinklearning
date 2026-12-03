@@ -1,7 +1,7 @@
 import React from 'react';
 import {Composition} from 'remotion';
 import {SolarRed} from './SolarRed';
-import {Ep2Baterias, T2} from './Ep2Baterias';
+import {Ep2Baterias, TOTAL_FRAMES} from './Ep2Baterias';
 
 export const Root: React.FC = () => (
 	<>
@@ -9,7 +9,7 @@ export const Root: React.FC = () => (
 		<Composition
 			id="Ep2Baterias"
 			component={Ep2Baterias}
-			durationInFrames={T2.total}
+			durationInFrames={TOTAL_FRAMES}
 			fps={30}
 			width={1080}
 			height={1920}

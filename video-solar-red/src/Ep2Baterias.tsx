@@ -3,193 +3,325 @@ import {
 	AbsoluteFill,
 	Audio,
 	interpolate,
+	interpolateColors,
 	spring,
 	staticFile,
 	useCurrentFrame,
 	useVideoConfig,
 	Easing,
 } from 'remotion';
-import {C, FONT, Caption, fadeWindow} from './SolarRed';
+import {C, FONT, Caption} from './SolarRed';
 
 /*
- * Episodio 2 — ¿Cuántas baterías necesitas para un apagón?
+ * Episodio 2 — ¿Cuánta batería necesitas para un apagón?
  *
- * Datos (ver guion-ep2.md para fuentes):
- *  Refrigeradora: 402 kWh/año (ENERGY STAR, top-freezer 21,8 ft³) → 402/365 = 1,101 kWh/día → × 8/24 = 367 Wh
- *  4 bombillos LED de 9 W (FTC: LED de 800 lm ≈ 9 W) → 4 × 9 × 8 = 288 Wh
+ * Datos (fuentes en guion-ep2.md):
+ *  Refrigeradora: 402 kWh/año (ENERGY STAR, Frigidaire FRTE2246AW) → 402/365 × 8/24 = 367 Wh
+ *  4 bombillos LED de 9 W (FTC) → 4 × 9 × 8 = 288 Wh
  *  Router + módem 12,7 W (Malmodin et al., 2023) → 12,7 × 8 = 102 Wh
- *  Total 757 Wh × 1,10 (pérdidas del inversor) = 833 Wh
- *  LiFePO4 al 80 % → 833 / 0,8 = 1041 Wh nominales ≤ 1 × (12,8 V × 100 Ah = 1280 Wh)
- *  Plomo-ácido al 50 % → 833 / 0,5 = 1666 Wh nominales → 2 × (12 V × 100 Ah = 1200 Wh)
+ *  Total 757 Wh × 1,10 (pérdidas del inversor, 5–15 % según Unbound Solar) = 833 Wh ≈ 800 Wh
+ *  LiFePO4 al 80 %: 833 / 0,8 = 1041 Wh → 1 × (12,8 V × 100 Ah = 1280 Wh)
+ *  Plomo-ácido al 50 %: 833 / 0,5 = 1666 Wh → 2 × (12 V × 100 Ah = 1200 Wh)
  */
 
-// Línea de tiempo provisional (se ajusta al audio)
-export const T2 = {
-	scenario: 180,
-	consumo: 390,
-	perdidas: 690,
-	dod: 840,
-	result: 1140,
-	close: 1380,
-	cta: 1440,
-	total: 1530,
+// Inicio de cada frase del guion, en segundos (provisional; se reemplaza con los tiempos del audio)
+export const TL = [
+	0, // 0  Se va la luz. Ocho horas.
+	2.7, // 1  Y tú solo quieres tres cosas…
+	10.4, // 2  ¿Cuánta batería necesitas para eso?
+	12.7, // 3  Depende de algo que casi nadie revisa…
+	17.0, // 4  Primero sumas lo que gastan…
+	23.9, // 5  En este ejemplo, unos ochocientos…
+	29.3, // 6  Ahora viene lo que nadie te dice…
+	35.9, // 7  La de plomo…
+	44.4, // 8  La de litio aguanta mucho más.
+	47.1, // 9  Entonces, dos baterías…
+	56.3, // 10 Ojo: el inversor…
+	63.2, // 11 Y si todavía no tienes paneles…
+];
+export const END_S = 75;
+// Momentos internos (segundos), también ajustables al audio
+export const SUB = {
+	blackout: 0.9,
+	comida: 5.0,
+	luz: 7.0,
+	internet: 8.3,
+	litioUna: 51.5,
+	plomoDos: 53.6,
+	cta: 70.5,
 };
+
+const FPS = 30;
+const fr = (s: number) => Math.round(s * FPS);
+const S = TL.map(fr);
+export const TOTAL_FRAMES = fr(END_S);
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
+const win = (f: number, a: number, b: number, d = 10) =>
+	interpolate(f, [a, a + d, b - d, b], [0, 1, 1, 0], clamp);
 
-const useIn = (start: number, damping = 14) => {
-	const f = useCurrentFrame();
-	const {fps} = useVideoConfig();
-	return spring({frame: f - start, fps, config: {damping}});
-};
+// ---------- Definiciones SVG (gradientes, sombras) ----------
+const Defs: React.FC = () => (
+	<defs>
+		<filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+			<feDropShadow dx="0" dy="14" stdDeviation="14" floodColor="#000" floodOpacity="0.5" />
+		</filter>
+		<filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+			<feGaussianBlur stdDeviation="30" />
+		</filter>
+		<linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stopColor="#3B4A5C" />
+			<stop offset="1" stopColor="#2A3646" />
+		</linearGradient>
+		<linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stopColor="#5A4636" />
+			<stop offset="1" stopColor="#3A2C22" />
+		</linearGradient>
+		<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stopColor="#0B1630" />
+			<stop offset="1" stopColor="#24375E" />
+		</linearGradient>
+		<linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+			<stop offset="0" stopColor="#DCE3EA" />
+			<stop offset="0.45" stopColor="#F7F9FB" />
+			<stop offset="1" stopColor="#B9C4CF" />
+		</linearGradient>
+		<linearGradient id="liCase" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stopColor="#4A5D73" />
+			<stop offset="1" stopColor="#1E2935" />
+		</linearGradient>
+		<linearGradient id="pbCase" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stopColor="#3A3A3A" />
+			<stop offset="1" stopColor="#0E0E0E" />
+		</linearGradient>
+		<linearGradient id="lid" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stopColor="#6B7C8F" />
+			<stop offset="1" stopColor="#3D4B5A" />
+		</linearGradient>
+		<linearGradient id="inv" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stopColor="#F3F6F9" />
+			<stop offset="1" stopColor="#C3CDD7" />
+		</linearGradient>
+		<radialGradient id="lampGlow">
+			<stop offset="0" stopColor="#FFE3A3" stopOpacity="0.9" />
+			<stop offset="1" stopColor="#FFE3A3" stopOpacity="0" />
+		</radialGradient>
+		<radialGradient id="moon">
+			<stop offset="0" stopColor="#8FB0E8" stopOpacity="0.35" />
+			<stop offset="1" stopColor="#8FB0E8" stopOpacity="0" />
+		</radialGradient>
+		<pattern id="hatch" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+			<rect width="16" height="16" fill="#3A1418" />
+			<line x1="0" y1="0" x2="0" y2="16" stroke={C.alert} strokeWidth="6" opacity="0.7" />
+		</pattern>
+	</defs>
+);
 
-// ---------- Iconos ----------
-const Fridge: React.FC = () => (
-	<g>
-		<rect x={-34} y={-55} width={68} height={110} rx={10} fill={C.house} />
-		<line x1={-34} y1={-12} x2={34} y2={-12} stroke="#9FB3C8" strokeWidth={4} />
-		<rect x={20} y={-44} width={6} height={22} rx={3} fill="#7A8796" />
-		<rect x={20} y={0} width={6} height={30} rx={3} fill="#7A8796" />
+// ---------- Objetos realistas ----------
+const Fridge: React.FC<{x: number; y: number; s?: number}> = ({x, y, s = 1}) => (
+	<g transform={`translate(${x},${y}) scale(${s})`} filter="url(#shadow)">
+		<rect x={0} y={0} width={200} height={440} rx={18} fill="url(#metal)" />
+		<rect x={0} y={150} width={200} height={6} fill="#9AA7B4" />
+		<rect x={168} y={40} width={10} height={80} rx={5} fill="#8794A2" />
+		<rect x={168} y={190} width={10} height={130} rx={5} fill="#8794A2" />
+		<rect x={6} y={6} width={18} height={428} rx={8} fill="#fff" opacity={0.35} />
 	</g>
 );
-const Bulb: React.FC = () => (
-	<g>
-		<circle cx={0} cy={-14} r={34} fill="#FFD86B" />
-		<rect x={-16} y={18} width={32} height={14} rx={3} fill="#9FB3C8" />
-		<rect x={-12} y={34} width={24} height={10} rx={3} fill="#7A8796" />
+
+const Lamp: React.FC<{x: number; y: number; on: number}> = ({x, y, on}) => (
+	<g transform={`translate(${x},${y})`}>
+		<circle cx={0} cy={-120} r={190} fill="url(#lampGlow)" opacity={on} />
+		<g filter="url(#shadow)">
+			<path d="M-70,-150 L70,-150 L45,-230 L-45,-230 Z" fill={interpolateColors(on, [0, 1], ['#5B5F66', '#F6E7C4'])} />
+			<rect x={-5} y={-150} width={10} height={130} fill="#8B6B4A" />
+			<ellipse cx={0} cy={-15} rx={50} ry={14} fill="#6E5236" />
+		</g>
 	</g>
 );
-const Router: React.FC = () => (
-	<g>
-		<line x1={-24} y1={-6} x2={-34} y2={-50} stroke="#9FB3C8" strokeWidth={6} strokeLinecap="round" />
-		<line x1={24} y1={-6} x2={34} y2={-50} stroke="#9FB3C8" strokeWidth={6} strokeLinecap="round" />
-		<rect x={-50} y={-8} width={100} height={42} rx={10} fill={C.house} />
-		{[-28, -12, 4].map((x) => (
-			<circle key={x} cx={x} cy={13} r={4} fill={C.ac} />
+
+const Router: React.FC<{x: number; y: number; on: number; s?: number}> = ({x, y, on, s = 1}) => (
+	<g transform={`translate(${x},${y}) scale(${s})`} filter="url(#shadow)">
+		<rect x={-14} y={-90} width={9} height={70} rx={4} fill="#2B2F36" transform="rotate(-10 -10 -20)" />
+		<rect x={70} y={-90} width={9} height={70} rx={4} fill="#2B2F36" transform="rotate(10 74 -20)" />
+		<rect x={-30} y={-28} width={140} height={34} rx={10} fill="#1F232A" />
+		{[0, 1, 2, 3].map((i) => (
+			<circle key={i} cx={-6 + i * 20} cy={-11} r={4} fill={on > 0.5 ? C.ac : '#3A3F47'} />
 		))}
 	</g>
 );
 
-// ---------- Tarjeta de consumo ----------
+const Battery: React.FC<{
+	x: number;
+	y: number;
+	kind: 'li' | 'pb' | 'neutral';
+	s?: number;
+	label?: boolean;
+}> = ({x, y, kind, s = 1, label = true}) => {
+	const W = 300;
+	const H = 210;
+	const caseFill = kind === 'pb' ? 'url(#pbCase)' : 'url(#liCase)';
+	return (
+		<g transform={`translate(${x},${y}) scale(${s})`} filter="url(#shadow)">
+			{/* terminales */}
+			<rect x={40} y={-34} width={40} height={30} rx={6} fill="#C8323A" />
+			<rect x={220} y={-34} width={40} height={30} rx={6} fill="#222" />
+			<text x={60} y={-40} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={26} fill="#C8323A">
+				+
+			</text>
+			<text x={240} y={-40} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={26} fill="#9FB3C8">
+				−
+			</text>
+			{/* tapa */}
+			<rect x={-6} y={-8} width={W + 12} height={36} rx={10} fill={kind === 'pb' ? '#2B2B2B' : 'url(#lid)'} />
+			{kind === 'pb' &&
+				[0, 1, 2, 3, 4, 5].map((i) => <circle key={i} cx={30 + i * 48} cy={10} r={9} fill="#151515" stroke="#444" strokeWidth={2} />)}
+			{/* cuerpo */}
+			<rect x={0} y={24} width={W} height={H} rx={14} fill={caseFill} />
+			<rect x={8} y={30} width={14} height={H - 14} rx={6} fill="#fff" opacity={0.12} />
+			{label && (
+				<g>
+					<rect x={34} y={70} width={W - 68} height={118} rx={8} fill={kind === 'pb' ? '#E9E3D3' : '#E8F0F8'} />
+					<text x={W / 2} y={114} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={30} fill="#1A2533">
+						{kind === 'pb' ? 'PLOMO-ÁCIDO' : kind === 'li' ? 'LiFePO4' : 'BATERÍA'}
+					</text>
+					<text x={W / 2} y={158} textAnchor="middle" fontFamily={FONT} fontWeight={700} fontSize={30} fill="#3A4A5C">
+						{kind === 'pb' ? '12 V · 100 Ah' : kind === 'li' ? '12,8 V · 100 Ah' : '12 V · 100 Ah'}
+					</text>
+				</g>
+			)}
+		</g>
+	);
+};
+
+// Barra de estado de carga con zona prohibida
+const SocBar: React.FC<{
+	x: number;
+	y: number;
+	w: number;
+	soc: number; // 0..1
+	limit?: number; // 0..1 (nivel mínimo permitido)
+	limitOpacity?: number;
+	color: string;
+}> = ({x, y, w, soc, limit = 0, limitOpacity = 0, color}) => (
+	<g transform={`translate(${x},${y})`}>
+		<rect x={0} y={0} width={w} height={34} rx={17} fill="#0B1622" stroke="#2C4560" strokeWidth={3} />
+		<rect x={3} y={3} width={Math.max(0, (w - 6) * soc)} height={28} rx={14} fill={color} />
+		<g opacity={limitOpacity}>
+			<rect x={3} y={3} width={(w - 6) * limit} height={28} rx={14} fill="url(#hatch)" />
+			<line x1={3 + (w - 6) * limit} y1={-12} x2={3 + (w - 6) * limit} y2={46} stroke={C.alert} strokeWidth={5} />
+		</g>
+	</g>
+);
+
+const Inverter: React.FC<{x: number; y: number}> = ({x, y}) => (
+	<g transform={`translate(${x},${y})`} filter="url(#shadow)">
+		<rect x={0} y={0} width={220} height={280} rx={20} fill="url(#inv)" />
+		<rect x={30} y={34} width={160} height={70} rx={8} fill="#0B1622" />
+		<text x={110} y={80} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={24} fill={C.ac}>
+			INVERSOR
+		</text>
+		{[0, 1, 2].map((i) => (
+			<rect key={i} x={40} y={140 + i * 26} width={140} height={10} rx={5} fill="#A9B6C3" />
+		))}
+	</g>
+);
+
+// ---------- Escena: habitación ----------
+const Room: React.FC<{f: number; dark: number}> = ({f, dark}) => {
+	const buildings = [
+		[130, 820, 60, 160],
+		[195, 780, 70, 200],
+		[270, 840, 55, 140],
+		[330, 800, 80, 180],
+	];
+	return (
+		<g>
+			<rect x={0} y={600} width={1080} height={760} fill="url(#wall)" />
+			<rect x={0} y={1300} width={1080} height={360} fill="url(#floor)" />
+			{/* ventana */}
+			<g>
+				<rect x={110} y={700} width={320} height={300} rx={10} fill="url(#sky)" stroke="#C9D4DF" strokeWidth={10} />
+				<circle cx={370} cy={760} r={26} fill="#E9EEF7" />
+				<circle cx={370} cy={760} r={140} fill="url(#moon)" />
+				{buildings.map(([bx, by, bw, bh], i) => (
+					<g key={i}>
+						<rect x={bx} y={by} width={bw} height={bh + 20} fill="#0E1A2B" />
+						{Array.from({length: 8}).map((_, k) => {
+							const wx = bx + 10 + (k % 2) * (bw / 2);
+							const wy = by + 14 + Math.floor(k / 2) * 34;
+							const lit = ((i * 7 + k * 3) % 5) !== 0;
+							return (
+								<rect
+									key={k}
+									x={wx}
+									y={wy}
+									width={bw / 2 - 18}
+									height={14}
+									fill="#FFD86B"
+									opacity={lit ? 1 - dark : 0}
+								/>
+							);
+						})}
+					</g>
+				))}
+				<line x1={270} y1={700} x2={270} y2={1000} stroke="#C9D4DF" strokeWidth={8} />
+			</g>
+			{/* repisa */}
+			<rect x={80} y={1160} width={440} height={22} rx={6} fill="#8B6B4A" filter="url(#shadow)" />
+			<Lamp x={190} y={1160} on={1 - dark} />
+			<Router x={360} y={1160} on={1 - dark} />
+			<Fridge x={640} y={860} />
+			{/* luz ambiente y oscuridad */}
+			<rect x={0} y={600} width={1080} height={1060} fill="#FFD9A0" opacity={0.06 * (1 - dark)} />
+			<rect x={0} y={600} width={1080} height={1060} fill="#02060E" opacity={0.62 * dark} />
+			<circle cx={270} cy={1000} r={260} fill="url(#moon)" opacity={dark} />
+		</g>
+	);
+};
+
+// Anillo de foco + etiqueta
+const Spot: React.FC<{x: number; y: number; r: number; label: string; t: number}> = ({x, y, r, label, t}) => {
+	if (t <= 0.01) return null;
+	return (
+		<g opacity={Math.min(1, t)}>
+			<circle cx={x} cy={y} r={r * (0.85 + 0.15 * t)} fill="none" stroke={C.sun} strokeWidth={5} strokeDasharray="12 10" />
+			<g transform={`translate(${x},${y + r + 40})`}>
+				<rect x={-95} y={-30} width={190} height={56} rx={28} fill={C.sun} />
+				<text y={10} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={30} fill={C.bgDay}>
+					{label}
+				</text>
+			</g>
+		</g>
+	);
+};
+
+// ---------- Fila de consumo ----------
 const LoadRow: React.FC<{
+	f: number;
+	fps: number;
 	y: number;
 	start: number;
 	icon: React.ReactNode;
 	name: string;
 	calc: string;
 	wh: number;
-	maxWh: number;
-}> = ({y, start, icon, name, calc, wh, maxWh}) => {
-	const f = useCurrentFrame();
-	const s = useIn(start);
-	const bar = interpolate(f, [start + 10, start + 40], [0, wh / maxWh], {...clamp, easing: Easing.out(Easing.cubic)});
-	const shown = Math.round(bar * maxWh);
+}> = ({f, fps, y, start, icon, name, calc, wh}) => {
+	const s = spring({frame: f - start, fps, config: {damping: 14}});
+	const bar = interpolate(f, [start + 8, start + 36], [0, wh / 367], {...clamp, easing: Easing.out(Easing.cubic)});
 	return (
 		<g transform={`translate(0,${y})`} opacity={s}>
-			<g transform={`translate(130,0) scale(${0.8 + s * 0.2})`}>{icon}</g>
-			<text x={220} y={-22} fontFamily={FONT} fontWeight={700} fontSize={34} fill={C.text}>
+			<rect x={70} y={-80} width={860} height={150} rx={22} fill="#13283E" filter="url(#shadow)" />
+			<g transform="translate(150,0)">{icon}</g>
+			<text x={240} y={-22} fontFamily={FONT} fontWeight={700} fontSize={34} fill={C.text}>
 				{name}
 			</text>
-			<text x={220} y={16} fontFamily={FONT} fontWeight={500} fontSize={28} fill={C.muted}>
+			<text x={240} y={16} fontFamily={FONT} fontWeight={500} fontSize={28} fill={C.muted}>
 				{calc}
 			</text>
-			<rect x={220} y={30} width={560} height={18} rx={9} fill="#1B3047" />
-			<rect x={220} y={30} width={560 * bar} height={18} rx={9} fill={C.sun} />
-			<text x={930} y={-14} textAnchor="end" fontFamily={FONT} fontWeight={800} fontSize={40} fill={C.sun}>
-				{shown} Wh
-			</text>
-		</g>
-	);
-};
-
-// ---------- Batería con profundidad de descarga ----------
-const DodBattery: React.FC<{
-	x: number;
-	y: number;
-	label: string;
-	dod: number;
-	start: number;
-	color: string;
-}> = ({x, y, label, dod, start, color}) => {
-	const f = useCurrentFrame();
-	const s = useIn(start);
-	const W = 300;
-	const H = 420;
-	const fill = interpolate(f, [start + 15, start + 55], [0, dod], {...clamp, easing: Easing.out(Easing.cubic)});
-	const usableH = (H - 28) * fill;
-	return (
-		<g transform={`translate(${x},${y})`} opacity={s}>
-			<rect x={W / 2 - 40} y={-24} width={80} height={28} rx={6} fill="#7E95AE" />
-			<rect x={0} y={0} width={W} height={H} rx={26} fill="#0B1622" stroke="#7E95AE" strokeWidth={6} />
-			{/* reserva que no se usa */}
-			<rect x={14} y={14} width={W - 28} height={Math.max(0, H - 28 - usableH)} rx={16} fill="url(#hatch)" opacity={fill > 0 ? 1 : 0} />
-			{/* parte utilizable */}
-			<rect x={14} y={H - 14 - usableH} width={W - 28} height={usableH} rx={16} fill={color} />
-			<text
-				x={W / 2}
-				y={H - 14 - usableH / 2 + 22}
-				textAnchor="middle"
-				fontFamily={FONT}
-				fontWeight={800}
-				fontSize={64}
-				fill={C.bgDay}
-				opacity={fill > 0.2 ? 1 : 0}
-			>
-				{Math.round(fill * 100)} %
-			</text>
-			<text x={W / 2} y={H + 60} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={36} fill={C.text}>
-				{label}
-			</text>
-			<text x={W / 2} y={H + 100} textAnchor="middle" fontFamily={FONT} fontWeight={500} fontSize={26} fill={C.muted}>
-				se usa hasta el {Math.round(dod * 100)} %
-			</text>
-		</g>
-	);
-};
-
-// ---------- Resultado ----------
-const MiniBattery: React.FC<{x: number; y: number; color: string; show: number}> = ({x, y, color, show}) => (
-	<g transform={`translate(${x},${y}) scale(${show})`} opacity={show}>
-		<rect x={-55} y={-80} width={110} height={160} rx={16} fill="#0B1622" stroke={color} strokeWidth={6} />
-		<rect x={-22} y={-96} width={44} height={16} rx={4} fill={color} />
-		<rect x={-41} y={-66} width={82} height={132} rx={10} fill={color} opacity={0.85} />
-	</g>
-);
-
-const ResultCol: React.FC<{
-	x: number;
-	title: string;
-	color: string;
-	count: number;
-	need: string;
-	unit: string;
-	start: number;
-}> = ({x, title, color, count, need, unit, start}) => {
-	const f = useCurrentFrame();
-	const {fps} = useVideoConfig();
-	const s = useIn(start);
-	return (
-		<g transform={`translate(${x},0)`} opacity={s}>
-			<rect x={-200} y={760} width={400} height={620} rx={28} fill="#13283E" stroke={color} strokeWidth={3} />
-			<text x={0} y={830} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={38} fill={color}>
-				{title}
-			</text>
-			<text x={0} y={880} textAnchor="middle" fontFamily={FONT} fontWeight={600} fontSize={29} fill={C.muted}>
-				{need}
-			</text>
-			{Array.from({length: count}).map((_, i) => {
-				const show = spring({frame: f - start - 15 - i * 10, fps, config: {damping: 12}});
-				const cx = count === 1 ? 0 : i === 0 ? -70 : 70;
-				return <MiniBattery key={i} x={cx} y={1060} color={color} show={show} />;
-			})}
-			<text x={0} y={1235} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={88} fill={C.text}>
-				{count}
-			</text>
-			<text x={0} y={1290} textAnchor="middle" fontFamily={FONT} fontWeight={600} fontSize={28} fill={C.muted}>
-				{count === 1 ? 'batería' : 'baterías'}
-			</text>
-			<text x={0} y={1338} textAnchor="middle" fontFamily={FONT} fontWeight={500} fontSize={25} fill={C.muted}>
-				{unit}
+			<rect x={240} y={32} width={480} height={16} rx={8} fill="#0B1622" />
+			<rect x={240} y={32} width={480 * bar} height={16} rx={8} fill={C.sun} />
+			<text x={905} y={0} textAnchor="end" fontFamily={FONT} fontWeight={800} fontSize={42} fill={C.sun}>
+				{Math.round(bar * 367)} Wh
 			</text>
 		</g>
 	);
@@ -199,217 +331,329 @@ const ResultCol: React.FC<{
 export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}) => {
 	const f = useCurrentFrame();
 	const {fps} = useVideoConfig();
+	const sp = (start: number, damping = 13) => spring({frame: f - start, fps, config: {damping}});
 
-	const sceneOp = (a: number, b: number) => fadeWindow(f, a, b, 10);
+	// 0–1: habitación
+	const dark = interpolate(f, [fr(SUB.blackout), fr(SUB.blackout) + 4], [0, 1], clamp);
+	const flicker = f >= fr(SUB.blackout) - 6 && f < fr(SUB.blackout) + 2 ? (Math.floor(f / 2) % 2 ? 0.5 : 0) : 0;
+	const roomOp = win(f, -10, S[2] + 8, 10);
 
-	// Totales
-	const total = 757;
-	const withLoss = 833;
-	const totalCount = Math.round(
-		interpolate(f, [T2.consumo + 150, T2.consumo + 190], [0, total], clamp),
-	);
-	const lossCount = Math.round(interpolate(f, [T2.perdidas + 40, T2.perdidas + 80], [total, withLoss], clamp));
+	// 2–3: batería con pregunta / etiqueta
+	const qOp = win(f, S[2], S[4], 10);
+	const labelZoom = interpolate(f, [S[3], S[3] + 25], [1, 1.55], {...clamp, easing: Easing.inOut(Easing.cubic)});
+	const markT = interpolate(f, [S[3] + 30, S[3] + 55], [0, 1], clamp);
 
-	const hookS = spring({frame: f, fps, config: {damping: 12}});
-	const qPulse = 1 + Math.sin(f / 7) * 0.06;
+	// 4–5: consumo
+	const consOp = win(f, S[4], S[6], 10);
+	const totalT = interpolate(f, [S[5], S[5] + 25], [0, 757], clamp);
+	const lossT = interpolate(f, [S[5] + 55, S[5] + 85], [757, 833], clamp);
+	const showLoss = f >= S[5] + 45;
+
+	// 6: no se vacía hasta el fondo
+	const drainOp = win(f, S[6], S[7], 10);
+	const drainSoc = interpolate(f, [S[6] + 15, S[6] + 120], [1, 0.12], {...clamp, easing: Easing.inOut(Easing.quad)});
+	const stopT = interpolate(f, [S[6] + 100, S[6] + 120], [0, 1], clamp);
+
+	// 7–9: plomo vs litio y resultado
+	const cmpOp = win(f, S[7], S[10], 10);
+	const pbSoc = interpolate(f, [S[7] + 20, S[7] + 110], [1, 0.5], {...clamp, easing: Easing.out(Easing.cubic)});
+	const pbLimit = interpolate(f, [S[7] + 90, S[7] + 110], [0, 1], clamp);
+	const liIn = sp(S[8]);
+	const liSoc = interpolate(f, [S[8] + 10, S[8] + 70], [1, 0.2], {...clamp, easing: Easing.out(Easing.cubic)});
+	const liLimit = interpolate(f, [S[8] + 55, S[8] + 70], [0, 1], clamp);
+	const una = sp(fr(SUB.litioUna), 11);
+	const dos = sp(fr(SUB.plomoDos), 11);
+	const sameLabel = win(f, S[9], fr(SUB.litioUna) + 5, 8);
+
+	// 10: arranque de la refri
+	const invOp = win(f, S[10], S[11], 10);
+	const draw = interpolate(f, [S[10] + 20, S[10] + 110], [0, 1], clamp);
+
+	// 11: tres sistemas
+	const sysOp = win(f, S[11], TOTAL_FRAMES + 20, 10);
+
+	// curva de potencia: base baja, pico de arranque, estable
+	const curve = (t: number) => {
+		if (t < 0.25) return 0.08;
+		if (t < 0.3) return interpolate(t, [0.25, 0.3], [0.08, 0.82]);
+		if (t < 0.42) return interpolate(t, [0.3, 0.42], [0.82, 0.28]);
+		return 0.28 + Math.sin(t * 30) * 0.01;
+	};
+	const chart = {x: 110, y: 1130, w: 790, h: 260};
+	const pts: string[] = [];
+	for (let i = 0; i <= 120 * draw; i++) {
+		const t = i / 120;
+		pts.push(`${chart.x + t * chart.w},${chart.y + chart.h - curve(t) * chart.h}`);
+	}
 
 	return (
 		<AbsoluteFill style={{backgroundColor: C.bgDay}}>
 			{withAudio && <Audio src={staticFile('voz-ep2.mp3')} />}
 			<svg width={1080} height={1920} viewBox="0 0 1080 1920" style={{position: 'absolute'}}>
-				<defs>
-					<pattern id="hatch" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-						<rect width="18" height="18" fill="#16283B" />
-						<line x1="0" y1="0" x2="0" y2="18" stroke="#2C4560" strokeWidth="8" />
-					</pattern>
-				</defs>
+				<Defs />
 
-				{/* 1 · Gancho: batería con signo de pregunta */}
-				<g opacity={sceneOp(0, T2.scenario)} transform={`translate(500,1060) scale(${hookS})`}>
-					<rect x={-150} y={-230} width={300} height={440} rx={34} fill="#0B1622" stroke={C.ac} strokeWidth={8} />
-					<rect x={-50} y={-262} width={100} height={32} rx={8} fill={C.ac} />
-					<text
-						x={0}
-						y={70}
-						textAnchor="middle"
-						fontFamily={FONT}
-						fontWeight={800}
-						fontSize={260}
-						fill={C.ac}
-						transform={`scale(${qPulse})`}
-					>
-						?
-					</text>
-				</g>
-
-				{/* 2 · Escenario: reloj de 8 h + equipos */}
-				<g opacity={sceneOp(T2.scenario, T2.consumo)}>
-					<g transform={`translate(500,860) scale(${useIn(T2.scenario)})`}>
-						<circle r={110} fill="#0B1622" stroke={C.sun} strokeWidth={8} />
-						<text y={30} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={86} fill={C.sun}>
+				{/* 0–1 · Habitación en apagón */}
+				<g opacity={roomOp}>
+					<Room f={f} dark={dark} />
+					<g opacity={win(f, fr(SUB.blackout) + 10, S[1] + 40, 8)} transform={`translate(810,700) scale(${sp(fr(SUB.blackout) + 10)})`}>
+						<circle r={78} fill="#0B1622" stroke={C.sun} strokeWidth={6} filter="url(#shadow)" />
+						<text y={22} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={60} fill={C.sun}>
 							8 h
 						</text>
 					</g>
+					<Spot x={740} y={1080} r={170} label="Comida" t={f >= S[1] ? sp(fr(SUB.comida)) : 0} />
+					<Spot x={190} y={1020} r={110} label="Luz" t={f >= S[1] ? sp(fr(SUB.luz)) : 0} />
+					<Spot x={400} y={1110} r={80} label="Internet" t={f >= S[1] ? sp(fr(SUB.internet)) : 0} />
+				</g>
+
+				{/* 2–3 · ¿Cuánta batería? → la etiqueta */}
+				<g opacity={qOp}>
+					<g transform={`translate(540,1060) scale(${labelZoom * sp(S[2])}) translate(-150,-120)`}>
+						<Battery x={0} y={0} kind="neutral" />
+					</g>
+					<g opacity={interpolate(f, [S[2], S[2] + 10, S[3], S[3] + 10], [0, 1, 1, 0], clamp)}>
+						<circle cx={800} cy={830} r={70} fill={C.ac} filter="url(#shadow)" />
+						<text x={800} y={862} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={96} fill={C.bgDay}>
+							?
+						</text>
+					</g>
+					<g opacity={markT} transform={`translate(100,${1320})`}>
+						<rect x={0} y={0} width={820} height={92} rx={18} fill="#E8F0F8" filter="url(#shadow)" />
+						<rect x={16} y={14} width={788 * markT} height={64} rx={10} fill={C.sun} opacity={0.65} />
+						<text x={410} y={58} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={34} fill="#1A2533">
+							¿Hasta cuánto se puede descargar?
+						</text>
+					</g>
+				</g>
+
+				{/* 4–5 · Consumo */}
+				<g opacity={consOp}>
+					<LoadRow
+						f={f}
+						fps={fps}
+						y={790}
+						start={S[4] + 20}
+						icon={<g transform="scale(0.32) translate(-100,-220)"><Fridge x={0} y={0} /></g>}
+						name="Refrigeradora"
+						calc="402 kWh/año ÷ 365 × 8/24"
+						wh={367}
+					/>
+					<LoadRow
+						f={f}
+						fps={fps}
+						y={965}
+						start={S[4] + 60}
+						icon={
+							<g>
+								<circle cx={0} cy={-12} r={30} fill="#FFD86B" />
+								<rect x={-14} y={16} width={28} height={22} rx={4} fill="#9FB3C8" />
+							</g>
+						}
+						name="4 bombillos LED"
+						calc="4 × 9 W × 8 h"
+						wh={288}
+					/>
+					<LoadRow
+						f={f}
+						fps={fps}
+						y={1140}
+						start={S[4] + 100}
+						icon={<Router x={-40} y={20} on={1} s={0.75} />}
+						name="Router + módem"
+						calc="12,7 W × 8 h"
+						wh={102}
+					/>
+					<g opacity={interpolate(f, [S[5], S[5] + 10], [0, 1], clamp)}>
+						<text x={90} y={1300} fontFamily={FONT} fontWeight={700} fontSize={34} fill={C.muted}>
+							Total
+						</text>
+						<text x={420} y={1302} textAnchor="end" fontFamily={FONT} fontWeight={800} fontSize={50} fill={C.text}>
+							{Math.round(totalT)} Wh
+						</text>
+						<g opacity={showLoss ? 1 : 0}>
+							<text x={90} y={1360} fontFamily={FONT} fontWeight={600} fontSize={30} fill={C.muted}>
+								+10 % pérdidas del inversor
+							</text>
+							<text x={905} y={1340} textAnchor="end" fontFamily={FONT} fontWeight={800} fontSize={78} fill={C.sun}>
+								≈ {Math.round(lossT)} Wh
+							</text>
+						</g>
+					</g>
+				</g>
+
+				{/* 6 · No se vacía hasta el fondo */}
+				<g opacity={drainOp}>
+					<g transform={`translate(540,860) scale(${sp(S[6])})`}>
+						<Battery x={-150} y={0} kind="neutral" s={1} />
+					</g>
+					<SocBar x={190} y={1180} w={700} soc={drainSoc} limit={0.12} limitOpacity={stopT} color={interpolateColors(drainSoc, [0.12, 0.5, 1], [C.alert, C.sun, C.ac])} />
+					<g opacity={stopT}>
+						<text x={190} y={1290} fontFamily={FONT} fontWeight={800} fontSize={40} fill={C.alert}>
+							✕ No hasta el fondo
+						</text>
+					</g>
+				</g>
+
+				{/* 7–9 · Plomo vs litio */}
+				<g opacity={cmpOp}>
+					{/* plomo */}
+					<g opacity={sp(S[7])}>
+						<g opacity={dos} transform={`translate(${130 + 40 * dos},${830 - 40 * dos})`}>
+							<Battery x={0} y={0} kind="pb" s={0.95} label={false} />
+						</g>
+						<Battery x={100} y={850} kind="pb" s={0.95} />
+						<SocBar x={100} y={1110} w={285} soc={pbSoc} limit={0.5} limitOpacity={pbLimit} color={C.sun} />
+						<text x={242} y={1205} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={34} fill={C.text}>
+							Usas el 50 %
+						</text>
+					</g>
+					{/* litio */}
+					<g opacity={liIn}>
+						<Battery x={560} y={850} kind="li" s={0.95} />
+						<SocBar x={560} y={1110} w={285} soc={liSoc} limit={0.2} limitOpacity={liLimit} color={C.ac} />
+						<text x={702} y={1205} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={34} fill={C.text}>
+							Usas el 80 %
+						</text>
+					</g>
+					{/* misma etiqueta */}
+					<g opacity={sameLabel}>
+						<rect x={330} y={760} width={300} height={60} rx={30} fill={C.sun} />
+						<text x={480} y={801} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={32} fill={C.bgDay}>
+							Ambas: 100 Ah
+						</text>
+					</g>
+					{/* resultado */}
+					<g opacity={una} transform={`translate(702,1310) scale(${una})`}>
+						<text textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={96} fill={C.ac}>
+							× 1
+						</text>
+						<text y={50} textAnchor="middle" fontFamily={FONT} fontWeight={500} fontSize={24} fill={C.muted}>
+							833 ÷ 0,8 = 1041 Wh ≤ 1280
+						</text>
+					</g>
+					<g opacity={dos} transform={`translate(242,1310) scale(${dos})`}>
+						<text textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={96} fill={C.sun}>
+							× 2
+						</text>
+						<text y={50} textAnchor="middle" fontFamily={FONT} fontWeight={500} fontSize={24} fill={C.muted}>
+							833 ÷ 0,5 = 1666 Wh &gt; 1200
+						</text>
+					</g>
+				</g>
+
+				{/* 10 · Arranque de la refri */}
+				<g opacity={invOp}>
+					<g transform={`scale(${0.8}) translate(140,1040)`} opacity={sp(S[10])}>
+						<Inverter x={0} y={0} />
+					</g>
+					<line x1={300} y1={940} x2={640} y2={940} stroke="#2C4560" strokeWidth={10} strokeLinecap="round" />
+					<g transform="scale(0.55) translate(1180,1500)" opacity={sp(S[10] + 8)}>
+						<Fridge x={0} y={0} />
+					</g>
+					{/* gráfico */}
+					<rect x={chart.x - 20} y={chart.y - 30} width={chart.w + 40} height={chart.h + 80} rx={20} fill="#0B1622" />
+					<line
+						x1={chart.x}
+						x2={chart.x + chart.w}
+						y1={chart.y + chart.h - 0.95 * chart.h}
+						y2={chart.y + chart.h - 0.95 * chart.h}
+						stroke={C.ac}
+						strokeWidth={4}
+						strokeDasharray="14 10"
+						opacity={draw > 0.4 ? 1 : 0}
+					/>
+					<text x={chart.x + chart.w} y={chart.y - 4} textAnchor="end" fontFamily={FONT} fontWeight={700} fontSize={26} fill={C.ac} opacity={draw > 0.4 ? 1 : 0}>
+						capacidad del inversor
+					</text>
+					<polyline points={pts.join(' ')} fill="none" stroke={C.sun} strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" />
+					<g opacity={draw > 0.35 ? 1 : 0}>
+						<text x={chart.x + 0.31 * chart.w + 16} y={chart.y + chart.h - 0.82 * chart.h + 10} fontFamily={FONT} fontWeight={800} fontSize={30} fill={C.sun}>
+							pico de arranque
+						</text>
+					</g>
+					<text x={chart.x} y={chart.y + chart.h + 36} fontFamily={FONT} fontWeight={600} fontSize={24} fill={C.muted}>
+						Potencia de la refri en el tiempo (ilustrativo)
+					</text>
+				</g>
+
+				{/* 11 · Tres sistemas */}
+				<g opacity={sysOp}>
 					{[
-						{x: 230, icon: <Fridge />, name: 'Refrigeradora', d: 50},
-						{x: 500, icon: <Bulb />, name: '4 bombillos LED', d: 80},
-						{x: 770, icon: <Router />, name: 'Router', d: 110},
-					].map(({x, icon, name, d}) => {
-						const s = spring({frame: f - T2.scenario - d, fps, config: {damping: 13}});
+						{t: 'Conectado\na la red', x: 90, d: 0},
+						{t: 'Aislado', x: 370, d: 12},
+						{t: 'Híbrido', x: 650, d: 24},
+					].map(({t, x, d}) => {
+						const s = sp(S[11] + 10 + d);
 						return (
-							<g key={name} transform={`translate(${x},1180)`} opacity={s}>
-								<g transform={`scale(${1.3 * s})`}>{icon}</g>
-								<text y={130} textAnchor="middle" fontFamily={FONT} fontWeight={700} fontSize={30} fill={C.text}>
-									{name}
-								</text>
+							<g key={t} opacity={s} transform={`translate(${x},${860 + (1 - s) * 40})`}>
+								<rect x={0} y={0} width={260} height={420} rx={24} fill="#13283E" filter="url(#shadow)" />
+								<g transform="translate(130,140)">
+									<path d="M-70,0 L0,-60 L70,0 Z" fill="#C9D4DF" />
+									<rect x={-55} y={0} width={110} height={70} fill={C.house} />
+									<rect x={-60} y={-52} width={50} height={26} fill="#2E6BC0" transform="skewX(-15)" />
+								</g>
+								{t.split('\n').map((line, i) => (
+									<text key={i} x={130} y={270 + i * 38} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={32} fill={C.text}>
+										{line}
+									</text>
+								))}
+								<g transform="translate(130,375)">
+									<circle r={30} fill="#2C4560" />
+									<text y={12} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={36} fill={C.sun}>
+										?
+									</text>
+								</g>
 							</g>
 						);
 					})}
 				</g>
-
-				{/* 3 · Consumo */}
-				<g opacity={sceneOp(T2.consumo, T2.perdidas)}>
-					<LoadRow
-						y={800}
-						start={T2.consumo + 10}
-						icon={<Fridge />}
-						name="Refrigeradora"
-						calc="402 kWh/año ÷ 365 × 8/24"
-						wh={367}
-						maxWh={367}
-					/>
-					<LoadRow
-						y={990}
-						start={T2.consumo + 55}
-						icon={<Bulb />}
-						name="4 bombillos LED"
-						calc="4 × 9 W × 8 h"
-						wh={288}
-						maxWh={367}
-					/>
-					<LoadRow
-						y={1180}
-						start={T2.consumo + 100}
-						icon={<Router />}
-						name="Router + módem"
-						calc="12,7 W × 8 h"
-						wh={102}
-						maxWh={367}
-					/>
-					<g opacity={interpolate(f, [T2.consumo + 145, T2.consumo + 160], [0, 1], clamp)}>
-						<line x1={70} y1={1290} x2={930} y2={1290} stroke={C.wire} strokeWidth={3} />
-						<text x={70} y={1370} fontFamily={FONT} fontWeight={700} fontSize={40} fill={C.text}>
-							Total
-						</text>
-						<text x={930} y={1375} textAnchor="end" fontFamily={FONT} fontWeight={800} fontSize={72} fill={C.sun}>
-							{totalCount} Wh
-						</text>
-					</g>
-				</g>
-
-				{/* 4 · Pérdidas del inversor */}
-				<g opacity={sceneOp(T2.perdidas, T2.dod)}>
-					<text x={500} y={980} textAnchor="middle" fontFamily={FONT} fontWeight={700} fontSize={48} fill={C.muted}>
-						757 Wh × 1,10
-					</text>
-					<text
-						x={500}
-						y={1170}
-						textAnchor="middle"
-						fontFamily={FONT}
-						fontWeight={800}
-						fontSize={150}
-						fill={C.sun}
-					>
-						{lossCount} Wh
-					</text>
-					<text x={500} y={1260} textAnchor="middle" fontFamily={FONT} fontWeight={600} fontSize={32} fill={C.muted}>
-						energía que debe entregar la batería
-					</text>
-				</g>
-
-				{/* 5 · Profundidad de descarga */}
-				<g opacity={sceneOp(T2.dod, T2.result)}>
-					<DodBattery x={110} y={830} label="Plomo-ácido" dod={0.5} start={T2.dod + 20} color={C.sun} />
-					<DodBattery x={590} y={830} label="Litio (LiFePO4)" dod={0.8} start={T2.dod + 70} color={C.ac} />
-				</g>
-
-				{/* 6 · Resultado */}
-				<g opacity={sceneOp(T2.result, T2.total + 10)}>
-					<ResultCol
-						x={280}
-						title="Litio"
-						color={C.ac}
-						count={1}
-						need="833 ÷ 0,8 = 1041 Wh"
-						unit="de 12,8 V y 100 Ah (1280 Wh)"
-						start={T2.result + 10}
-					/>
-					<ResultCol
-						x={720}
-						title="Plomo-ácido"
-						color={C.sun}
-						count={2}
-						need="833 ÷ 0,5 = 1666 Wh"
-						unit="de 12 V y 100 Ah (1200 Wh c/u)"
-						start={T2.result + 60}
-					/>
-				</g>
 			</svg>
 
+			<AbsoluteFill style={{backgroundColor: '#fff', opacity: flicker * 0.4}} />
+
 			{/* Textos */}
-			<Caption from={0} to={T2.scenario} kicker="PARTE 2" kickerColor={C.ac} title="¿Cuántas baterías necesitas para un apagón?" />
+			<Caption from={0} to={S[1]} kicker="APAGÓN" kickerColor={C.alert} title="8 horas sin luz." />
+			<Caption from={S[1]} to={S[2]} title="Solo quieres tres cosas." sub="Comida fría, luz e internet." />
+			<Caption from={S[2]} to={S[3]} title="¿Cuánta batería necesitas?" />
+			<Caption from={S[3]} to={S[4]} title="Depende de algo que casi nadie revisa." />
+			<Caption from={S[4]} to={S[6]} kicker="1 · SUMA EL CONSUMO" kickerColor={C.sun} title="Energía = potencia × horas" />
 			<Caption
-				from={T2.scenario}
-				to={T2.consumo}
-				kicker="EL ESCENARIO"
-				kickerColor={C.sun}
-				title="Un apagón de 8 horas."
-				sub="Quieres mantener lo esencial encendido."
-			/>
-			<Caption
-				from={T2.consumo}
-				to={T2.perdidas}
-				kicker="1 · SUMA EL CONSUMO"
-				kickerColor={C.sun}
-				title="Energía = potencia × horas"
-			/>
-			<Caption
-				from={T2.perdidas}
-				to={T2.dod}
-				kicker="2 · SUMA PÉRDIDAS"
-				kickerColor={C.sun}
-				title="+10 % por el inversor"
-				sub="Convertir la energía de la batería en corriente alterna tiene pérdidas."
-			/>
-			<Caption
-				from={T2.dod}
-				to={T2.result}
-				kicker="3 · EL TRUCO"
+				from={S[6]}
+				to={S[7]}
+				kicker="LO QUE NADIE TE DICE"
 				kickerColor={C.alert}
-				title="La batería no se vacía por completo."
-				sub="Descargarla de más acorta su vida útil."
+				title="Una batería no se vacía hasta el fondo."
 			/>
 			<Caption
-				from={T2.result}
-				to={T2.close}
-				kicker="RESULTADO"
-				kickerColor={C.ac}
-				title="Mismo apagón, distinta batería."
+				from={S[7]}
+				to={S[8]}
+				kicker="PLOMO-ÁCIDO"
+				kickerColor={C.sun}
+				title="Solo hasta la mitad."
+				sub="Si la descargas más, se desgasta mucho más rápido."
 			/>
+			<Caption from={S[8]} to={S[9]} kicker="LITIO (LiFePO4)" kickerColor={C.ac} title="Hasta un 80 % o más." />
+			<Caption from={S[9]} to={S[10]} kicker="RESULTADO" kickerColor={C.ac} title="Misma etiqueta, distinto número de baterías." />
 			<Caption
-				from={T2.close}
-				to={T2.total}
+				from={S[10]}
+				to={S[11]}
 				kicker="OJO"
 				kickerColor={C.alert}
-				title="Esto es un ejemplo."
-				sub="Revisa la etiqueta de consumo de tus equipos."
+				title="El inversor debe aguantar el arranque de la refri."
 			/>
-			{f >= T2.cta && (
+			<Caption
+				from={S[11]}
+				to={TOTAL_FRAMES}
+				kicker="PARTE 3"
+				kickerColor={C.ac}
+				title="3 formas de armar el sistema."
+				sub="No todas te dan luz en un apagón."
+			/>
+			{f >= fr(SUB.cta) && (
 				<div
 					style={{
 						position: 'absolute',
-						top: 590,
+						top: 1330,
 						left: 70,
 						padding: '22px 36px',
 						borderRadius: 999,
@@ -418,10 +662,9 @@ export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}
 						fontFamily: FONT,
 						fontSize: 44,
 						fontWeight: 800,
-						opacity: interpolate(f, [T2.cta, T2.cta + 10], [0, 1], clamp),
-						transform: `scale(${spring({frame: f - T2.cta, fps, config: {damping: 10}})})`,
+						opacity: interpolate(f, [fr(SUB.cta), fr(SUB.cta) + 10], [0, 1], clamp),
+						transform: `scale(${spring({frame: f - fr(SUB.cta), fps, config: {damping: 10}})})`,
 						transformOrigin: 'left center',
-						zIndex: 2,
 					}}
 				>
 					Sígueme para la parte 3 →
