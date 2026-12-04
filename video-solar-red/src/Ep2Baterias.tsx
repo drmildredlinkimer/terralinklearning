@@ -123,7 +123,7 @@ export const Defs: React.FC = () => (
 );
 
 // ---------- Objetos realistas ----------
-const Fridge: React.FC<{x: number; y: number; s?: number}> = ({x, y, s = 1}) => (
+export const Fridge: React.FC<{x: number; y: number; s?: number}> = ({x, y, s = 1}) => (
 	<g transform={`translate(${x},${y}) scale(${s})`} filter="url(#shadow)">
 		<rect x={0} y={0} width={200} height={440} rx={18} fill="url(#metal)" />
 		<rect x={0} y={150} width={200} height={6} fill="#9AA7B4" />
@@ -133,7 +133,7 @@ const Fridge: React.FC<{x: number; y: number; s?: number}> = ({x, y, s = 1}) => 
 	</g>
 );
 
-const Lamp: React.FC<{x: number; y: number; on: number}> = ({x, y, on}) => (
+export const Lamp: React.FC<{x: number; y: number; on: number}> = ({x, y, on}) => (
 	<g transform={`translate(${x},${y})`}>
 		<circle cx={0} cy={-120} r={190} fill="url(#lampGlow)" opacity={on} />
 		<g filter="url(#shadow)">
@@ -144,7 +144,7 @@ const Lamp: React.FC<{x: number; y: number; on: number}> = ({x, y, on}) => (
 	</g>
 );
 
-const Router: React.FC<{x: number; y: number; on: number; s?: number}> = ({x, y, on, s = 1}) => (
+export const Router: React.FC<{x: number; y: number; on: number; s?: number}> = ({x, y, on, s = 1}) => (
 	<g transform={`translate(${x},${y}) scale(${s})`} filter="url(#shadow)">
 		<rect x={-14} y={-90} width={9} height={70} rx={4} fill="#2B2F36" transform="rotate(-10 -10 -20)" />
 		<rect x={70} y={-90} width={9} height={70} rx={4} fill="#2B2F36" transform="rotate(10 74 -20)" />
@@ -218,7 +218,7 @@ const SocBar: React.FC<{
 	</g>
 );
 
-const Inverter: React.FC<{x: number; y: number}> = ({x, y}) => (
+export const Inverter: React.FC<{x: number; y: number}> = ({x, y}) => (
 	<g transform={`translate(${x},${y})`} filter="url(#shadow)">
 		<rect x={0} y={0} width={220} height={280} rx={20} fill="url(#inv)" />
 		<rect x={30} y={34} width={160} height={70} rx={8} fill="#0B1622" />
