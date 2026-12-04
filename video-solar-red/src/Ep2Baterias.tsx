@@ -27,28 +27,28 @@ import {C, FONT, Caption} from './SolarRed';
 // Inicio de cada frase del guion, en segundos (provisional; se reemplaza con los tiempos del audio)
 export const TL = [
 	0, // 0  Se va la luz. Ocho horas.
-	2.7, // 1  Y tú solo quieres tres cosas…
-	10.4, // 2  ¿Cuánta batería necesitas para eso?
-	12.7, // 3  Depende de algo que casi nadie revisa…
-	17.0, // 4  Primero sumas lo que gastan…
-	23.9, // 5  En este ejemplo, unos ochocientos…
-	29.3, // 6  Ahora viene lo que nadie te dice…
-	35.9, // 7  La de plomo…
-	44.4, // 8  La de litio aguanta mucho más.
-	47.1, // 9  Entonces, dos baterías…
-	56.3, // 10 Ojo: el inversor…
-	63.2, // 11 Y si todavía no tienes paneles…
-];
-export const END_S = 75;
+	2.38, // 1  Y tú solo quieres tres cosas…
+	7.96, // 2  ¿Cuánta batería necesitas para eso?
+	9.97, // 3  (frase eliminada en la versión grabada)
+	9.97, // 4  Primero sumas lo que gastan…
+	14.76, // 5  En este ejemplo, unos ochocientos…
+	17.32, // 6  Ahora viene lo que casi nadie revisa… / no se puede vaciar hasta el fondo
+	21.81, // 7  La de plomo…
+	30.74, // 8  La de litio aguanta mucho más.
+	32.82, // 9  Entonces, dos baterías…
+	40.0, // 10 Ojo: el inversor…
+	45.48, // 11 Y si todavía no tienes paneles…
+]; // sincronizado con public/voz-ep2.mp3 (silencios detectados con ffmpeg)
+export const END_S = 54;
 // Momentos internos (segundos), también ajustables al audio
 export const SUB = {
-	blackout: 0.9,
-	comida: 5.0,
-	luz: 7.0,
-	internet: 8.3,
-	litioUna: 51.5,
-	plomoDos: 53.6,
-	cta: 70.5,
+	blackout: 1.0,
+	comida: 4.4,
+	luz: 5.6,
+	internet: 6.6,
+	litioUna: 37.0,
+	plomoDos: 38.9,
+	cta: 51.4,
 };
 
 const FPS = 30;
@@ -340,14 +340,14 @@ export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}
 
 	// 2–3: batería con pregunta / etiqueta
 	const qOp = win(f, S[2], S[4], 10);
-	const labelZoom = interpolate(f, [S[3], S[3] + 25], [1, 1.55], {...clamp, easing: Easing.inOut(Easing.cubic)});
+	const labelZoom = 1.5;
 	const markT = interpolate(f, [S[3] + 30, S[3] + 55], [0, 1], clamp);
 
 	// 4–5: consumo
 	const consOp = win(f, S[4], S[6], 10);
-	const totalT = interpolate(f, [S[5], S[5] + 25], [0, 757], clamp);
-	const lossT = interpolate(f, [S[5] + 55, S[5] + 85], [757, 833], clamp);
-	const showLoss = f >= S[5] + 45;
+	const totalT = interpolate(f, [S[5], S[5] + 15], [0, 757], clamp);
+	const lossT = interpolate(f, [S[5] + 25, S[5] + 50], [757, 833], clamp);
+	const showLoss = f >= S[5] + 20;
 
 	// 6: no se vacía hasta el fondo
 	const drainOp = win(f, S[6], S[7], 10);
@@ -359,8 +359,8 @@ export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}
 	const pbSoc = interpolate(f, [S[7] + 20, S[7] + 110], [1, 0.5], {...clamp, easing: Easing.out(Easing.cubic)});
 	const pbLimit = interpolate(f, [S[7] + 90, S[7] + 110], [0, 1], clamp);
 	const liIn = sp(S[8]);
-	const liSoc = interpolate(f, [S[8] + 10, S[8] + 70], [1, 0.2], {...clamp, easing: Easing.out(Easing.cubic)});
-	const liLimit = interpolate(f, [S[8] + 55, S[8] + 70], [0, 1], clamp);
+	const liSoc = interpolate(f, [S[8] + 5, S[8] + 45], [1, 0.2], {...clamp, easing: Easing.out(Easing.cubic)});
+	const liLimit = interpolate(f, [S[8] + 35, S[8] + 45], [0, 1], clamp);
 	const una = sp(fr(SUB.litioUna), 11);
 	const dos = sp(fr(SUB.plomoDos), 11);
 	const sameLabel = win(f, S[9], fr(SUB.litioUna) + 5, 8);
@@ -620,7 +620,7 @@ export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}
 			<Caption
 				from={S[6]}
 				to={S[7]}
-				kicker="LO QUE NADIE TE DICE"
+				kicker="LO QUE CASI NADIE REVISA"
 				kickerColor={C.alert}
 				title="Una batería no se vacía hasta el fondo."
 			/>
