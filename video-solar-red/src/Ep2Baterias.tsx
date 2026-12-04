@@ -66,7 +66,7 @@ const win = (f: number, a: number, b: number, d = 10) =>
 	interpolate(f, [a, a + d, b - d, b], [0, 1, 1, 0], clamp);
 
 // ---------- Definiciones SVG (gradientes, sombras) ----------
-const Defs: React.FC = () => (
+export const Defs: React.FC = () => (
 	<defs>
 		<filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
 			<feDropShadow dx="0" dy="14" stdDeviation="14" floodColor="#000" floodOpacity="0.5" />
@@ -155,7 +155,7 @@ const Router: React.FC<{x: number; y: number; on: number; s?: number}> = ({x, y,
 	</g>
 );
 
-const Battery: React.FC<{
+export const Battery: React.FC<{
 	x: number;
 	y: number;
 	kind: 'li' | 'pb' | 'neutral';
