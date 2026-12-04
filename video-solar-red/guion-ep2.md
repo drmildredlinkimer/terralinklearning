@@ -39,6 +39,10 @@ Y si todavía no tienes paneles, hay tres formas de armar el sistema. No todas t
 - Litio LiFePO4, profundidad de descarga 80 %: 833 ÷ 0,8 = **1041 Wh nominales** → 1 batería de 12,8 V × 100 Ah = 1280 Wh ✔
 - Plomo-ácido, profundidad de descarga 50 %: 833 ÷ 0,5 = **1666 Wh nominales** → 1 batería de 12 V × 100 Ah = 1200 Wh no alcanza; 2 baterías = 2400 Wh ✔
 
+Cómo se muestra en el video (energía útil por batería):
+- Litio: 12,8 V × 100 Ah = 1280 Wh → útil al 80 %: 1024 Wh → 1024 ≥ 833 ✓ → 1 batería
+- Plomo-ácido: 12 V × 100 Ah = 1200 Wh → útil al 50 %: 600 Wh → 600 < 833 ✕ → 2 baterías: 1200 Wh útiles ✓
+
 ## Supuestos (declarados)
 
 - La refrigeradora consume de forma uniforme durante el día (promedio). En la práctica el compresor cicla.

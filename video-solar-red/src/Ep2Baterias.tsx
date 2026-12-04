@@ -36,19 +36,24 @@ export const TL = [
 	21.81, // 7  La de plomo…
 	30.74, // 8  La de litio aguanta mucho más.
 	32.82, // 9  Entonces, dos baterías…
-	40.0, // 10 Ojo: el inversor…
-	45.48, // 11 Y si todavía no tienes paneles…
+	42.0, // 10 Ojo: el inversor… (+2 s de pausa insertada en el audio a 39,6 s)
+	47.48, // 11 Y si todavía no tienes paneles…
 ]; // sincronizado con public/voz-ep2.mp3 (silencios detectados con ffmpeg)
-export const END_S = 54;
+export const END_S = 56;
 // Momentos internos (segundos), también ajustables al audio
 export const SUB = {
 	blackout: 1.0,
 	comida: 4.4,
 	luz: 5.6,
 	internet: 6.6,
+	etiqueta: 34.2, // "misma capacidad en la etiqueta"
+	need: 36.0,
+	litioUtil: 36.3, // "Con la de litio te alcanza una"
 	litioUna: 37.0,
-	plomoDos: 38.9,
-	cta: 51.4,
+	plomoUtil: 38.0, // "Con la de plomo necesitas dos"
+	plomoCmp: 38.6,
+	plomoDos: 39.2,
+	cta: 53.4,
 };
 
 const FPS = 30;
@@ -327,6 +332,22 @@ const LoadRow: React.FC<{
 	);
 };
 
+// Línea de cálculo
+const CalcLine: React.FC<{x: number; y: number; t: number; text: string; color?: string}> = ({x, y, t, text, color = C.text}) => (
+	<text
+		x={x}
+		y={y + (1 - Math.min(1, t)) * 14}
+		textAnchor="middle"
+		fontFamily={FONT}
+		fontWeight={700}
+		fontSize={30}
+		fill={color}
+		opacity={Math.min(1, t)}
+	>
+		{text}
+	</text>
+);
+
 // ---------- Composición ----------
 export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}) => {
 	const f = useCurrentFrame();
@@ -363,7 +384,9 @@ export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}
 	const liLimit = interpolate(f, [S[8] + 35, S[8] + 45], [0, 1], clamp);
 	const una = sp(fr(SUB.litioUna), 11);
 	const dos = sp(fr(SUB.plomoDos), 11);
-	const sameLabel = win(f, S[9], fr(SUB.litioUna) + 5, 8);
+	const sameLabel = win(f, S[9], fr(SUB.need), 8);
+	const needChip = win(f, fr(SUB.need), S[10], 8);
+	const calcIn = interpolate(f, [fr(SUB.etiqueta) - 8, fr(SUB.etiqueta)], [0, 1], clamp);
 
 	// 10: arranque de la refri
 	const invOp = win(f, S[10], S[11], 10);
@@ -388,7 +411,7 @@ export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}
 
 	return (
 		<AbsoluteFill style={{backgroundColor: C.bgDay}}>
-			{withAudio && <Audio src={staticFile('voz-ep2.mp3')} />}
+			{withAudio && <Audio src={staticFile('voz-ep2-pausa.mp3')} />}
 			<svg width={1080} height={1920} viewBox="0 0 1080 1920" style={{position: 'absolute'}}>
 				<Defs />
 
@@ -503,7 +526,7 @@ export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}
 						</g>
 						<Battery x={100} y={850} kind="pb" s={0.95} />
 						<SocBar x={100} y={1110} w={285} soc={pbSoc} limit={0.5} limitOpacity={pbLimit} color={C.sun} />
-						<text x={242} y={1205} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={34} fill={C.text}>
+						<text x={242} y={1205} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={34} fill={C.text} opacity={1 - calcIn}>
 							Usas el 50 %
 						</text>
 					</g>
@@ -511,7 +534,7 @@ export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}
 					<g opacity={liIn}>
 						<Battery x={560} y={850} kind="li" s={0.95} />
 						<SocBar x={560} y={1110} w={285} soc={liSoc} limit={0.2} limitOpacity={liLimit} color={C.ac} />
-						<text x={702} y={1205} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={34} fill={C.text}>
+						<text x={702} y={1205} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={34} fill={C.text} opacity={1 - calcIn}>
 							Usas el 80 %
 						</text>
 					</g>
@@ -522,21 +545,29 @@ export const Ep2Baterias: React.FC<{withAudio?: boolean}> = ({withAudio = false}
 							Ambas: 100 Ah
 						</text>
 					</g>
-					{/* resultado */}
-					<g opacity={una} transform={`translate(702,1310) scale(${una})`}>
-						<text textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={96} fill={C.ac}>
-							× 1
-						</text>
-						<text y={50} textAnchor="middle" fontFamily={FONT} fontWeight={500} fontSize={24} fill={C.muted}>
-							833 ÷ 0,8 = 1041 Wh ≤ 1280
+					{/* necesitas */}
+					<g opacity={needChip}>
+						<rect x={250} y={760} width={480} height={60} rx={30} fill={C.text} />
+						<text x={490} y={801} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={32} fill={C.bgDay}>
+							Necesitas ≈ 833 Wh útiles
 						</text>
 					</g>
-					<g opacity={dos} transform={`translate(242,1310) scale(${dos})`}>
-						<text textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={96} fill={C.sun}>
-							× 2
+					{/* cálculo paso a paso */}
+					<CalcLine x={242} y={1200} t={sp(fr(SUB.etiqueta))} text="12 V × 100 Ah = 1200 Wh" />
+					<CalcLine x={242} y={1245} t={sp(fr(SUB.plomoUtil))} text="útil al 50 %: 600 Wh" />
+					<CalcLine x={242} y={1290} t={sp(fr(SUB.plomoCmp))} text="600 < 833  ✕" color={C.alert} />
+					<CalcLine x={242} y={1335} t={dos} text="2 baterías: 1200 Wh  ✓" color={C.ac} />
+					<CalcLine x={702} y={1200} t={sp(fr(SUB.etiqueta) + 6)} text="12,8 V × 100 Ah = 1280 Wh" />
+					<CalcLine x={702} y={1245} t={sp(fr(SUB.litioUtil))} text="útil al 80 %: 1024 Wh" />
+					<CalcLine x={702} y={1290} t={una} text="1024 ≥ 833  ✓" color={C.ac} />
+					<g opacity={una} transform={`translate(702,1420) scale(${una})`}>
+						<text textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={84} fill={C.ac}>
+							× 1
 						</text>
-						<text y={50} textAnchor="middle" fontFamily={FONT} fontWeight={500} fontSize={24} fill={C.muted}>
-							833 ÷ 0,5 = 1666 Wh &gt; 1200
+					</g>
+					<g opacity={dos} transform={`translate(242,1420) scale(${dos})`}>
+						<text textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={84} fill={C.sun}>
+							× 2
 						</text>
 					</g>
 				</g>
